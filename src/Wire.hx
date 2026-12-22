@@ -65,6 +65,34 @@ class Wire {
 		return 0;
 	}
 
+	/**
+	 * A new floor without its film (the tutorial's boss has one): the game asks for the hero only when that
+	 * film is over, long after the recording goes on.
+	 */
+	public static function withoutFilm(message:Bytes):Bytes {
+		if (createdClass(message) != CLASS_FLOOR)
+			return message;
+		// The map, then its tier and its tiles' library, the tiles and a flag
+		var at = afterText(message, afterText(message, 20));
+		if (at + 2 > message.length)
+			return message;
+		at = at + 2 + message.getUInt16(at) + 1;
+		var end = afterText(message, afterText(message, at));
+		if (end > message.length || end <= at + 4)
+			return message;
+		var plain = Bytes.alloc(message.length - (end - at) + 4);
+		plain.blit(0, message, 0, at);
+		plain.setUInt16(at, 0);
+		plain.setUInt16(at + 2, 0);
+		plain.blit(at + 4, message, end, message.length - end);
+		return plain;
+	}
+
+	/** Where a text that starts at `at` ends; past the message when it does not fit in it. */
+	static function afterText(message:Bytes, at:Int):Int {
+		return at + 2 > message.length ? message.length + 1 : at + 2 + message.getUInt16(at);
+	}
+
 	public static function isExit(message:Bytes):Bool {
 		return code(message) == UPDATE_FIELD && message.length >= 8 && message.getUInt16(6) == FIELD_EXIT_COMPLETE;
 	}

@@ -38,6 +38,9 @@ class Player {
 	/** A new floor is filled without the game asking for its hero after this long, in milliseconds. */
 	static inline final FLOOR_WAIT = 15000;
 
+	/** The most a replay waits for its first message, in milliseconds. */
+	static inline final LEAD_IN = 3000;
+
 	/** A longer way than this between two places is a jump, not a walk. */
 	static inline final JUMP = 250.0;
 
@@ -203,7 +206,7 @@ class Player {
 		next = 0;
 		pointAt = 0;
 		placeAt = 0;
-		time = 0;
+		time = leadIn();
 		waited = 0;
 		clockRest = 0;
 		reached = [0, 0, 0, 0];
@@ -215,7 +218,22 @@ class Player {
 		@:privateAccess matchMaker.netIface = new MatchMakerNetworkComponent(matchMaker, socket, matchMaker.id);
 		var map:Int = tape.header.map;
 		var type:String = tape.header.nodeType;
+		var node = map == 0 ? null : facade.gameMaster.getMapNode(cast map);
+		if (node != null && node.StorySwfPath != null && node.StorySwfPath != "") {
+			// The tutorial shows a film before its loading screen: the replay's first messages would come and go
+			// meanwhile. The loading screen shows it for its map only, and needs that for nothing else here.
+			@:privateAccess facade.mainStateMachine.mLoadingScreenState.mapNodeID = cast 0;
+			map = 0;
+		}
 		facade.mainStateMachine.enterLoadingScreenState(map, type, 0, 0, false, false);
+	}
+
+	/** Where to start: shortly before the server's first word, as a film may have run before it. */
+	function leadIn():Float {
+		for (i in 0...tape.kinds.length)
+			if (tape.kinds[i] == Tape.MESSAGE)
+				return Math.max(0, tape.times[i] - LEAD_IN);
+		return 0;
 	}
 
 	/** Removes everything the replay created, newest first. */
@@ -868,7 +886,7 @@ class Player {
 	}
 
 	function make(data:Bytes):Void {
-		feed(data);
+		feed(Wire.withoutFilm(data));
 		if (Wire.code(data) != Wire.CREATE_OWNER || Wire.createdClass(data) != Wire.CLASS_HERO)
 			return;
 		heroId = Wire.objectId(data);
