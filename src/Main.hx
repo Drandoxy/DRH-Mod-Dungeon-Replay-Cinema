@@ -71,7 +71,13 @@ class Main extends Mod {
 		player = new Player(facade, ctx.log);
 		quietHud = new QuietHud(facade);
 		list = new ListWindow(facade, library, play);
-		button = new TownButton(facade, BUTTON_TOP, ctx.isActive("ultimate_records"), list.open);
+		// Both put a round button under the options too, one under the other
+		var above = 0;
+		if (ctx.isActive("ultimate_records"))
+			above = above + 1;
+		if (ctx.isActive("hall_of_heroes"))
+			above = above + 1;
+		button = new TownButton(facade, BUTTON_TOP, above, list.open);
 		facade.eventManager.addEventListener("REQUEST_ENTRY_PLAYER_FLOOR", floorWanted);
 		facade.eventManager.addEventListener("REQUEST_ENTRY_PLAYER_HERO", heroWanted);
 		ticker = new Sprite();

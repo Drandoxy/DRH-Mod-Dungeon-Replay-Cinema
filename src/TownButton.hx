@@ -30,8 +30,8 @@ class TownButton {
 
 	var top:Float;
 
-	/** Under another round button at `top`: one button lower, with a small gap. */
-	var below:Bool;
+	/** How many other mods' round buttons are in the column from `top` on: this one goes under them, with small gaps. */
+	var above:Int;
 
 	var loader:AssetLoadingComponent;
 
@@ -43,10 +43,10 @@ class TownButton {
 
 	var wanted = false;
 
-	public function new(facade:DBFacade, top:Float, below:Bool, press:Void->Void) {
+	public function new(facade:DBFacade, top:Float, above:Int, press:Void->Void) {
 		this.facade = facade;
 		this.top = top;
-		this.below = below;
+		this.above = above;
 		this.press = press;
 		loader = new AssetLoadingComponent(facade);
 		loader.getSwfAsset(DBFacade.buildFullDownloadPath(TOWN_SWF), function(asset:SwfAsset) {
@@ -97,10 +97,7 @@ class TownButton {
 		var stage = facade.stageRef;
 		var corner = clip.parent.globalToLocal(stage.localToGlobal(new Point(stage.stageWidth, 0)));
 		clip.x = corner.x - RIGHT;
-		var y = top;
-		if (below)
-			y = y + clip.getBounds(clip).height * SCALE + GAP;
-		clip.y = corner.y + y;
+		clip.y = corner.y + top + above * (clip.getBounds(clip).height * SCALE + GAP);
 	}
 
 	public function hide():Void {

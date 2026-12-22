@@ -29,3 +29,14 @@ Watching a replay:
 The players of the run:
 
 ![Players](docs/images/players.jpg)
+
+## For other mods
+
+A replay runs the game's own dungeon. These events on `facade.eventManager` (a `DataEvent` with a String) tell a mod about it:
+
+- `DUNGEON_REPLAY_CINEMA_STATE`: `start` before a replay opens, `end` once its dungeon has closed.
+- `DUNGEON_REPLAY_CINEMA_DAMAGE`: the party's damage at the moment shown, `account:total:stretches;...`, a few times a second.
+
+## Credits
+
+The start over icon is [Lucide](https://lucide.dev)'s "repeat", with its license in `Resources/lucide-LICENSE.txt`.

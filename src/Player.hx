@@ -172,6 +172,7 @@ class Player {
 		var recorded:AvatarInfo = found;
 		chosenHero = account.activeAvatarInfo;
 		@:privateAccess account.mActiveAvatar = recorded;
+		tell("start");
 		leaveTown();
 		lastFrame = Lib.getTimer();
 		playing = true;
@@ -527,6 +528,7 @@ class Player {
 		if (facade.mainStateMachine.currentStateName == "SocketErrorState") {
 			// The live connection is gone: the game shows that itself
 			release();
+			tell("end");
 			return;
 		}
 		if (stopping) {
@@ -944,5 +946,15 @@ class Player {
 		release();
 		// Loads the account again, so nothing the replay counted stays
 		facade.mainStateMachine.enterReloadTownState(false);
+		// Last: the replayed dungeon's screen has closed by now
+		tell("end");
+	}
+
+	/**
+	 * Tells the other mods that a replay starts ("start", before the town closes) or is over ("end", once its
+	 * dungeon has closed), so they do not take it for a real dungeon. Nothing has to know the other mod.
+	 */
+	function tell(what:String):Void {
+		facade.eventManager.dispatchEvent(new openfl.events.DataEvent("DUNGEON_REPLAY_CINEMA_STATE", false, false, what));
 	}
 }
