@@ -21,7 +21,13 @@ class Scroller {
 	var thumb:Sprite;
 	var arrows:Array<Sprite> = [];
 	var contentHeight = 0.;
-	var offset = 0.;
+
+	/** Told when the content moved. */
+	public var moved:Void->Void;
+
+	/** How far down it is. */
+	public var offset(default, null) = 0.;
+
 	var step = 40.;
 	var dragging = false;
 	var grabOffset = 0.;
@@ -104,10 +110,12 @@ class Scroller {
 		return Math.max(0, contentHeight - view.height);
 	}
 
-	function scroll(value:Float):Void {
+	public function scroll(value:Float):Void {
 		offset = Math.max(0, Math.min(value, maximum()));
 		content.y = -offset;
 		drawThumb();
+		if (moved != null)
+			moved();
 	}
 
 	function drawThumb():Void {

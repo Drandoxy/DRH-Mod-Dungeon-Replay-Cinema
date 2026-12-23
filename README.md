@@ -3,14 +3,14 @@
 <!-- drh:show -->
 Watch your dungeons again. Every run is recorded in a small file (no video) and played back in the game itself.
 
-- The round play button in town, under the options, lists your replays: play or delete them.
+- The round play button in town, under the options, lists your replays: play or delete them, or select several and delete them at once.
 - A replay plays with a bar as under a video: jump to any moment, pause (also with Space), ten seconds back or on, speed, start over. Escape asks whether to leave.
 - Players: pick whom to follow, and add friend, block or report them.
 - Following a player shows only the time they were in the dungeon.
 - The tutorial's two films are left out of its replay.
 - Works with Party DPS Meter, which shows the damage at the moment you watch.
 
-A replay only plays in the game version it was recorded in. The newest 50 replays are kept.
+A replay only plays in the game version it was recorded in. The newest 50 replays are kept; **Replays to keep** in MODS changes that, up to all of them.
 <!-- /drh:show -->
 
 ## Preview

@@ -6,8 +6,8 @@ import sys.FileSystem;
 class Library {
 	public static inline final ENDING = ".drhreplay";
 
-	/** How many are kept. */
-	static inline final KEPT = 50;
+	/** How many are kept; 0 for all of them. */
+	public var kept = 50;
 
 	static inline final MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec";
 
@@ -101,8 +101,10 @@ class Library {
 
 	/** Makes room for a new one: the oldest go. */
 	public function trim():Void {
+		if (kept <= 0)
+			return;
 		var all = names();
-		while (all.length >= KEPT) {
+		while (all.length >= kept) {
 			var name = all.pop();
 			FileSystem.deleteFile(folder + "/" + name);
 			known.remove(name);

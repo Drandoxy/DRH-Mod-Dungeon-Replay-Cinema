@@ -39,6 +39,9 @@ class Main extends Mod {
 
 	var list:ListWindow;
 
+	/** How many replays stay, as text; "all" for every one. */
+	var keep:mods.api.settings.Choice;
+
 	var controls:Controls;
 
 	var quietHud:QuietHud;
@@ -54,6 +57,13 @@ class Main extends Mod {
 	override public function init(ctx:Context):Void {
 		this.ctx = ctx;
 		ErrorLog.reset(ctx.log);
+		var amounts:Array<Dynamic> = [
+			for (amount in [10, 25, 50, 100, 250, 500])
+				{value: Std.string(amount), label: Std.string(amount)}
+		];
+		amounts.push({value: "all", label: "All"});
+		keep = ctx.settings.choice("keepReplays", "Replays to keep",
+			"With more than this, the oldest are deleted when a new dungeon starts. All: none are deleted.", amounts, "50");
 		ctx.core.onObjectReady(objectReady);
 		ctx.core.onObjectGone(objectGone);
 		ctx.core.onStateEnter(stateEntered);
@@ -148,6 +158,8 @@ class Main extends Mod {
 		if (name == "LoadingScreenState") {
 			var loading = Std.downcast(state, LoadingScreenState);
 			if (!player.playing && loading != null) {
+				var amount = Std.parseInt(Std.string(keep.value));
+				library.kept = amount == null ? 0 : amount;
 				library.trim();
 				recorder.start(loading);
 			}
