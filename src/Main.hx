@@ -8,8 +8,10 @@ import brain.stateMachine.StateMachine;
 import distributedObjects.HeroGameObjectOwner;
 import facade.DBFacade;
 import mods.api.Context;
+import mods.api.MenuButton;
 import mods.api.Mod;
 import openfl.Lib;
+import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.events.DataEvent;
 import openfl.events.Event;
@@ -22,9 +24,6 @@ import uI.popup.DBUIOneButtonPopup;
  * them in town, and plays them back in the game with a video player's controls.
  */
 class Main extends Mod {
-	/** Under the options button; right under Ultimate Records' button when that one is there. */
-	static inline final BUTTON_TOP = 236.0;
-
 	var ctx:Context;
 
 	var facade:DBFacade;
@@ -34,8 +33,6 @@ class Main extends Mod {
 	var recorder:Recorder;
 
 	var player:Player;
-
-	var button:TownButton;
 
 	var list:ListWindow;
 
@@ -64,6 +61,7 @@ class Main extends Mod {
 		amounts.push({value: "all", label: "All"});
 		keep = ctx.settings.choice("keepReplays", "Replays to keep",
 			"With more than this, the oldest are deleted when a new dungeon starts. All: none are deleted.", amounts, "50");
+		ctx.menuButton(playSign, [MenuButton.TOWN]).onPress(openList);
 		ctx.core.onObjectReady(objectReady);
 		ctx.core.onObjectGone(objectGone);
 		ctx.core.onStateEnter(stateEntered);
@@ -81,13 +79,6 @@ class Main extends Mod {
 		player = new Player(facade, ctx.log);
 		quietHud = new QuietHud(facade);
 		list = new ListWindow(facade, library, play);
-		// Both put a round button under the options too, one under the other
-		var above = 0;
-		if (ctx.isActive("ultimate_records"))
-			above = above + 1;
-		if (ctx.isActive("hall_of_heroes"))
-			above = above + 1;
-		button = new TownButton(facade, BUTTON_TOP, above, list.open);
 		facade.eventManager.addEventListener("REQUEST_ENTRY_PLAYER_FLOOR", floorWanted);
 		facade.eventManager.addEventListener("REQUEST_ENTRY_PLAYER_HERO", heroWanted);
 		ticker = new Sprite();
@@ -102,10 +93,26 @@ class Main extends Mod {
 			controls.destroy();
 		if (list != null)
 			list.close();
-		if (button != null)
-			button.destroy();
 		if (recorder != null)
 			recorder.destroy();
+	}
+
+	/** The picture of the mod's button: a play sign. */
+	function playSign(into:Sprite):Void {
+		var sign = new Shape();
+		sign.graphics.lineStyle(2, 0x2A1406);
+		sign.graphics.beginFill(0xFFE330);
+		sign.graphics.moveTo(-10, -16);
+		sign.graphics.lineTo(17, 0);
+		sign.graphics.lineTo(-10, 16);
+		sign.graphics.lineTo(-10, -16);
+		sign.graphics.endFill();
+		into.addChild(sign);
+	}
+
+	function openList():Void {
+		if (list != null)
+			list.open();
 	}
 
 	function floorWanted(_:Event):Void {
@@ -175,8 +182,6 @@ class Main extends Mod {
 			var attack = Std.downcast(state, ActorChoreographySubState);
 			if (!player.playing && recorder.recording && attack != null && owner(state) != null)
 				recorder.attackStarted(attack);
-		} else if (Std.isOfType(state, HomeState)) {
-			button.show();
 		}
 	}
 
@@ -185,7 +190,6 @@ class Main extends Mod {
 			return;
 		try {
 			if (Std.isOfType(state, HomeState)) {
-				button.hide();
 				list.close();
 			} else if (state.name == "ActorChoreographySubState" && !player.playing && recorder.recording && owner(state) != null) {
 				recorder.attackEnded();

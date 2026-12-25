@@ -3,7 +3,7 @@
 <!-- drh:show -->
 Watch your dungeons again. Every run is recorded in a small file (no video) and played back in the game itself.
 
-- The round play button in town, under the options, lists your replays: play or delete them, or select several and delete them at once.
+- The round play button in town, under the options, lists your replays: play or delete them, or select several and delete them at once. When more than one mod has a button, they share one MODS button that lists them.
 - A replay plays with a bar as under a video: jump to any moment, pause (also with Space), ten seconds back or on, speed, start over. Escape asks whether to leave.
 - Players: pick whom to follow, and add friend, block or report them.
 - Following a player shows only the time they were in the dungeon.
