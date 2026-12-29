@@ -218,7 +218,14 @@ class Recorder {
 			partial = all.sub(at, all.length - at);
 		} catch (e:Dynamic) {
 			log("recording failed: " + Std.string(e));
+			var file = output;
 			output = null;
+			try {
+				if (file != null)
+					file.close();
+			} catch (closing:Dynamic) {
+				log("could not close the recording: " + Std.string(closing));
+			}
 		}
 	}
 

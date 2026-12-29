@@ -5,6 +5,8 @@ import actor.ActorGameObject;
 import actor.stateMachine.ActorReviveState;
 import brain.gameObject.GameObject;
 import brain.render.tweens.TweeningProxy;
+import brain.stateMachine.State;
+import brain.stateMachine.StateMachine;
 import brain.workLoop.Task;
 import distributedObjects.HeroGameObject;
 import distributedObjects.HeroGameObjectOwner;
@@ -176,26 +178,38 @@ class Player {
 		chosenHero = account.activeAvatarInfo;
 		@:privateAccess account.mActiveAvatar = recorded;
 		tell("start");
-		leaveTown();
+		var main = facade.mainStateMachine;
+		var town:TownState = Std.downcast(main.currentState, TownState);
+		var machine = town == null ? null : town.townStateMachine;
+		var screen = machine == null ? null : machine.currentState;
+		townScreen = screen;
 		lastFrame = Lib.getTimer();
 		playing = true;
 		ticker = facade.preRenderWorkManager.doEveryFrame(tick);
 		log("playing " + tape.header.mapName + ", " + tape.kinds.length + " messages, " + Library.clock(length()));
 		begin();
+		if (townScreen != null)
+			leaveTown(machine, screen);
 		return null;
 	}
 
+	/** The town's screen a replay started from, until the mods heard that it closed; else null. */
+	var townScreen:State;
+
+	/** The game tells the mods that a screen closes: from DRH 22 on also when it leaves town from there. */
+	public function screenClosed(screen:State):Void {
+		if (screen == townScreen)
+			townScreen = null;
+	}
+
 	/**
-	 * The game closes the town's screen without telling the mods when it leaves town from there (a dungeon is
-	 * always entered from the map): this tells them, so their buttons on it go and come back.
+	 * Up to DRH 21 the game closes the town's screen without telling the mods when it leaves town from there (a
+	 * dungeon is always entered from the map): this tells them, so their buttons on it go and come back.
 	 */
-	function leaveTown():Void {
+	function leaveTown(machine:StateMachine, screen:State):Void {
+		townScreen = null;
 		try {
-			var main = facade.mainStateMachine;
-			var town:TownState = Std.downcast(main.currentState, TownState);
-			var machine = town == null ? null : town.townStateMachine;
-			if (machine != null && machine.currentState != null)
-				@:privateAccess modding.Host.stateExited(machine, machine.currentState);
+			@:privateAccess modding.Host.stateExited(machine, screen);
 		} catch (e:Dynamic) {
 			failed("leaving town", e);
 		}

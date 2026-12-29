@@ -106,8 +106,13 @@ class Library {
 		var all = names();
 		while (all.length >= kept) {
 			var name = all.pop();
-			FileSystem.deleteFile(folder + "/" + name);
-			known.remove(name);
+			try {
+				FileSystem.deleteFile(folder + "/" + name);
+				known.remove(name);
+			} catch (e:Dynamic) {
+				// In use by another program, for example: tried again at the next dungeon
+				ErrorLog.report("Could not delete the old replay " + name, e);
+			}
 		}
 	}
 

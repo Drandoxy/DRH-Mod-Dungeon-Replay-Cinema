@@ -189,6 +189,7 @@ class Main extends Mod {
 		if (player == null)
 			return;
 		try {
+			player.screenClosed(state);
 			if (Std.isOfType(state, HomeState)) {
 				list.close();
 			} else if (state.name == "ActorChoreographySubState" && !player.playing && recorder.recording && owner(state) != null) {
