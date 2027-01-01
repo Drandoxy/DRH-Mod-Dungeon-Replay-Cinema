@@ -5,6 +5,7 @@ import actor.DamageFloater;
 import actor.buffs.DistributedBuffGameObject;
 import actor.stateMachine.subStateMachine.ActorChoreographySubState;
 import brain.gameObject.GameObject;
+import brain.gameObject.LocalUniqueID;
 import combat.attack.AttackTimeline;
 import distributedObjects.DistributedDungeonFloor;
 import distributedObjects.DistributedDungionArea;
@@ -23,6 +24,7 @@ import generatedCode.ConsumableDetails;
 import generatedCode.WeaponDetails;
 import haxe.io.Bytes;
 import openfl.Lib;
+import openfl.events.DataEvent;
 import openfl.Vector;
 import openfl.events.Event;
 
@@ -45,6 +47,11 @@ class LocalRoom {
 
 	static inline final CLASS_FOOD = 41;
 
+	/** Events of the room's mod: the parts of a hit or a burn, between commas. */
+	static inline final TOLD_HIT = "TRAINING_FLOOR_HIT";
+
+	static inline final TOLD_BURN = "TRAINING_FLOOR_BURN";
+
 	/** Each color of a damage number tells how well the hit did: -2 to 2. */
 	static final EFFECTS:Array<Int> = [11613062, 15029422, 16777113, 16737536, 16750592];
 
@@ -52,8 +59,8 @@ class LocalRoom {
 
 	var write:(Int, Bytes) -> Void;
 
-	/** What was there before the room: the town's. */
-	var before:Array<GameObject> = [];
+	/** Every object that was there at the last search, by its number in the game: only others have to be looked at. */
+	var known:Map<Int, GameObject> = new Map();
 
 	var seen:Array<Seen> = [];
 
@@ -78,6 +85,9 @@ class LocalRoom {
 	var enemyAttack = 0;
 
 	var closed = false;
+
+	/** The room's mod tells each hit itself (Training Floor can): nothing has to be read from the numbers on the screen. */
+	var told = false;
 
 	/** The hero's name, once there is one. */
 	public var heroName(default, null):String = "";
@@ -105,8 +115,12 @@ class LocalRoom {
 	public function new(facade:DBFacade, write:(Int, Bytes) -> Void) {
 		this.facade = facade;
 		this.write = write;
+		// What is there before the room is the town's
 		for (one in objects())
-			before.push(one);
+			known.set(one.id, one);
+		lastNumber = @:privateAccess LocalUniqueID.cache;
+		facade.eventManager.addEventListener(TOLD_HIT, hitTold);
+		facade.eventManager.addEventListener(TOLD_BURN, burnTold);
 		used();
 	}
 
@@ -134,21 +148,24 @@ class LocalRoom {
 		}
 		var now = Lib.getTimer();
 		var i = seen.length;
+		var gone = false;
 		while (i > 0) {
 			i = i - 1;
 			var one = seen[i];
 			if (!one.object.isDestroyed)
 				continue;
+			gone = true;
 			forget(one);
 			seen.splice(i, 1);
 			send(begin(Wire.GONE).id(one.id));
 		}
-		var all = objects();
-		// What stands on others comes after them
-		for (step in 0...STEPS)
-			for (one in all)
-				if (stepOf(one) == step && !one.isDestroyed && before.indexOf(one) < 0 && find(one) == null)
-					meet(one);
+		// Each new object takes the game's next number, except a hero made anew, whose old one is gone then
+		var last:Int = @:privateAccess LocalUniqueID.cache;
+		if (gone || last != lastNumber || now >= searchAt) {
+			lastNumber = last;
+			arrivals();
+			searchAt = now + SEARCH_EVERY;
+		}
 		for (one in seen)
 			if (one.actor != null)
 				changes(one, now);
@@ -157,6 +174,33 @@ class LocalRoom {
 				send(begin(Wire.INTEREST).short(0).id(one.id));
 			}
 		leftover();
+	}
+
+	/** How often all objects are looked through when nothing tells of a new one, in milliseconds. */
+	static inline final SEARCH_EVERY = 100;
+
+	var searchAt = 0;
+
+	/** The number that the newest object took. */
+	var lastNumber = 0;
+
+	/** Writes what is new since the last search. */
+	function arrivals():Void {
+		var still:Map<Int, GameObject> = new Map();
+		var fresh:Array<GameObject> = [];
+		for (one in objects())
+			if (known.get(one.id) == one)
+				still.set(one.id, one);
+			else if (!one.isDestroyed)
+				fresh.push(one);
+		known = still;
+		if (fresh.length == 0)
+			return;
+		// What stands on others comes after them; the first step is for those that no message tells of
+		for (step in -1...STEPS)
+			for (one in fresh)
+				if (stepOf(one) == step && (step < 0 || meet(one)))
+					known.set(one.id, one);
 	}
 
 	static inline final STEPS = 7;
@@ -187,11 +231,11 @@ class LocalRoom {
 		return null;
 	}
 
-	function meet(object:GameObject):Void {
+	/** False for one that is still being put together and has no floor yet: it is tried again at the next search. */
+	function meet(object:GameObject):Bool {
 		var actor = Std.downcast(object, ActorGameObject);
-		// One that is still being put together has no floor yet
 		if (actor != null && actor.distributedDungeonFloor == null)
-			return;
+			return false;
 		var id = number(object.id);
 		var one = new Seen(object, actor, id);
 		var step = stepOf(object);
@@ -216,7 +260,7 @@ class LocalRoom {
 			food(cast object, id);
 		seen.push(one);
 		if (actor == null)
-			return;
+			return true;
 		one.hitPoints = actor.hitPoints;
 		one.state = @:privateAccess actor.mState;
 		one.mana = hero == actor ? hero.manaPoints : 0;
@@ -228,6 +272,7 @@ class LocalRoom {
 			one.hit = function(_:Event) heroHit(one);
 			facade.eventManager.addEventListener("GotHit_" + object.id, one.hit);
 		}
+		return true;
 	}
 
 	function forget(one:Seen):Void {
@@ -240,10 +285,12 @@ class LocalRoom {
 	}
 
 	public function free():Void {
+		facade.eventManager.removeEventListener(TOLD_HIT, hitTold);
+		facade.eventManager.removeEventListener(TOLD_BURN, burnTold);
 		for (one in seen)
 			forget(one);
 		seen = [];
-		before = [];
+		known = new Map();
 		hero = null;
 		floor = null;
 	}
@@ -466,6 +513,61 @@ class LocalRoom {
 		return attack != null && attack.DamageMod < 0;
 	}
 
+	// ---- hits that the room's mod tells of
+
+	static function parts(event:Event):Array<Int> {
+		var text:String = (cast event : DataEvent).data;
+		return [for (part in text.split(",")) Std.parseInt(part)];
+	}
+
+	function hitTold(event:Event):Void {
+		told = true;
+		var all = parts(event);
+		if (all.length < 11)
+			return;
+		var one = numbered(all[1]);
+		if (one == null)
+			return;
+		one.result = null;
+		var made = new CombatResult();
+		made.attacker = number(all[0]);
+		made.attackee = one.id;
+		made.damage = all[2];
+		made.attack = new Attack();
+		made.attack.weaponSlot = all[3];
+		made.attack.isConsumableWeapon = all[4];
+		made.attack.attackType = all[5];
+		made.attack.targetActorDoid = number(all[6]);
+		made.suffer = all[7];
+		made.knockback = all[8];
+		made.criticalHit = all[9];
+		made.effectiveness = all[10];
+		sendHit(one, made);
+	}
+
+	function burnTold(event:Event):Void {
+		told = true;
+		var all = parts(event);
+		var one = all.length < 3 ? null : numbered(all[0]);
+		if (one != null)
+			burned(one, all[1], all[2]);
+	}
+
+	/** The one with this number in the game. */
+	function numbered(id:Int):Seen {
+		for (one in seen)
+			if (one.gameId == id)
+				return one;
+		return null;
+	}
+
+	function sendHit(one:Seen, made:CombatResult):Void {
+		made.scalingMaxPowerMultiplier = 1;
+		var letter = field(one.id, one.actor == hero ? 161 : 145);
+		made.writeToPacket(letter.packet);
+		send(letter);
+	}
+
 	// ---- hits: the game shows the number first, then the health changes
 
 	/** The number the game wrote last, or null when it was read already. */
@@ -497,7 +599,7 @@ class LocalRoom {
 		var lost = one.hitPoints - now;
 		one.hitPoints = now;
 		var text = shown();
-		if (lost > 0 && (one.actor != hero || text != null)) {
+		if (!told && lost > 0 && (one.actor != hero || text != null)) {
 			if (text == null || !StringTools.startsWith(text, "-"))
 				hit(one, -lost, false, 0);
 			else
@@ -511,6 +613,8 @@ class LocalRoom {
 
 	/** The hero was hit: with endless health that does not change. */
 	function heroHit(one:Seen):Void {
+		if (told)
+			return;
 		var text = shown();
 		if (text != null && StringTools.startsWith(text, "-"))
 			written(one, text, false);
@@ -577,10 +681,7 @@ class LocalRoom {
 		made.damage = amount;
 		made.criticalHit = critical ? 1 : 0;
 		made.effectiveness = effect;
-		made.scalingMaxPowerMultiplier = 1;
-		var letter = field(one.id, mine ? 161 : 145);
-		made.writeToPacket(letter.packet);
-		send(letter);
+		sendHit(one, made);
 	}
 
 	/** A burn on a hero with endless health changes nothing but the number on the screen. */
@@ -590,7 +691,7 @@ class LocalRoom {
 			return;
 		var color:Int = @:privateAccess DamageFloater.sStyle.color;
 		used();
-		if (hero == null || hero.isDestroyed || !StringTools.startsWith(text, "-"))
+		if (told || hero == null || hero.isDestroyed || !StringTools.startsWith(text, "-"))
 			return;
 		var amount = Std.parseInt(StringTools.replace(text, "!", ""));
 		var burn = burnOf(color);
