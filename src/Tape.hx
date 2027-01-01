@@ -28,6 +28,9 @@ class Tape {
 
 	public static inline final POINT_SHOWN = 3;
 
+	/** What led to a point is written down at most this long after it, in milliseconds. */
+	static inline final CAUSE_WITHIN = 5000;
+
 	public var header:Dynamic;
 
 	public var kinds:Array<Int> = [];
@@ -121,6 +124,80 @@ class Tape {
 			}
 			at = at + size;
 		}
+		tape.orderPoints();
 		return tape;
+	}
+
+	/**
+	 * The game reads what it receives before the recorder writes it down. When a floor comes in one piece with its
+	 * tiles, the game asks for its hero right then: that point stands before the messages that led to it, and a
+	 * playback would wait there for a floor it does not have yet. Such a point goes behind them.
+	 */
+	function orderPoints():Void {
+		var i = 0;
+		while (i < kinds.length) {
+			var cause = kinds[i] == POINT ? causeAfter(i) : -1;
+			if (cause > i) {
+				var point = data[i];
+				kinds.splice(i, 1);
+				times.splice(i, 1);
+				data.splice(i, 1);
+				// All behind it moved up by one: this is right after the cause
+				kinds.insert(cause, POINT);
+				times.insert(cause, times[cause - 1]);
+				data.insert(cause, point);
+			} else
+				i = i + 1;
+		}
+	}
+
+	/** Whether the floor's last word already came before a point. */
+	function closedBefore(point:Int):Bool {
+		var i = point;
+		while (i > 0) {
+			i = i - 1;
+			if (kinds[i] != MESSAGE)
+				continue;
+			if (Wire.code(data[i]) == Wire.INTEREST)
+				return true;
+			if (Wire.createdClass(data[i]) == Wire.CLASS_FLOOR)
+				return false;
+		}
+		return false;
+	}
+
+	/** The last message after a point that the game needed to reach it, or -1. */
+	function causeAfter(point:Int):Int {
+		var which = data[point].get(0);
+		if (which == POINT_SHOWN && closedBefore(point))
+			return -1;
+		var found = -1;
+		for (i in point + 1...kinds.length) {
+			if (times[i] - times[point] > CAUSE_WITHIN)
+				break;
+			if (kinds[i] == POINT && data[i].get(0) == which)
+				break;
+			if (kinds[i] != MESSAGE)
+				continue;
+			var message = data[i];
+			var type = Wire.createdClass(message);
+			if (which == POINT_FLOOR) {
+				// The dungeon's area comes before its floor is asked for
+				if (type == Wire.CLASS_FLOOR)
+					break;
+				if (type == Wire.CLASS_AREA)
+					found = i;
+			} else if (which == POINT_HERO) {
+				// The floor and its tiles come before the hero is asked for
+				if (type == Wire.CLASS_HERO && Wire.code(message) == Wire.CREATE_OWNER)
+					break;
+				if (type == Wire.CLASS_FLOOR || Wire.isTiles(message))
+					found = i;
+			} else if (Wire.code(message) == Wire.INTEREST) {
+				// The floor's last word comes before it is shown
+				return i;
+			}
+		}
+		return found;
 	}
 }

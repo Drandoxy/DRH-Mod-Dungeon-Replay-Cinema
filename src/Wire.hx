@@ -35,6 +35,9 @@ class Wire {
 
 	public static inline final CLASS_MATCHMAKER = 43;
 
+	/** A floor's tiles, when they come after it. */
+	public static inline final FIELD_TILES = 203;
+
 	/** The matchmaker's word that the dungeon was left. */
 	public static inline final FIELD_EXIT_COMPLETE = 308;
 
@@ -91,6 +94,10 @@ class Wire {
 	/** Where a text that starts at `at` ends; past the message when it does not fit in it. */
 	static function afterText(message:Bytes, at:Int):Int {
 		return at + 2 > message.length ? message.length + 1 : at + 2 + message.getUInt16(at);
+	}
+
+	public static function isTiles(message:Bytes):Bool {
+		return code(message) == UPDATE_FIELD && message.length >= 8 && message.getUInt16(6) == FIELD_TILES;
 	}
 
 	public static function isExit(message:Bytes):Bool {
