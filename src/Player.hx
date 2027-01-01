@@ -149,7 +149,7 @@ class Player {
 	/** Starts it, or says why not. */
 	public function play(tape:Tape):String {
 		var manager = facade.mDistributedObjectManager;
-		if (tape.header.version > Tape.VERSION || tape.header.protocol != Std.string(manager.socket.getDcHash()))
+		if (tape.header.version > Tape.ROOM_VERSION || tape.header.protocol != Std.string(manager.socket.getDcHash()))
 			return "This replay is from another version of the game.";
 		var account = facade.dbAccountInfo;
 		var heroOf:Int = Std.parseInt(tape.header.avatar);
@@ -227,6 +227,7 @@ class Player {
 		created = new Map();
 		heroId = 0;
 		ended = false;
+		ownTiles();
 		// Never connected: it has no line, so what the game sends through it goes nowhere
 		socket = new GeneratedDcSocket(facade, "", 0, "", "", 0);
 		@:privateAccess matchMaker.netIface = new MatchMakerNetworkComponent(matchMaker, socket, matchMaker.id);
@@ -240,6 +241,16 @@ class Player {
 			map = 0;
 		}
 		facade.mainStateMachine.enterLoadingScreenState(map, type, 0, 0, false, false);
+	}
+
+	/** Tiles of a room that another mod made: the game has them in no file. They go with the dungeon. */
+	function ownTiles():Void {
+		for (text in tape.tiles) {
+			var set:Dynamic = haxe.Json.parse(text);
+			var name:String = set.name;
+			if (facade.getTileLibraryJson(name) == null)
+				facade.AddTileLibraryJson(name, new brain.assetRepository.JsonAsset(haxe.Json.stringify(set.tiles)));
+		}
 	}
 
 	/** Where to start: shortly before the server's first word, as a film may have run before it. */

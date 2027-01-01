@@ -7,6 +7,9 @@ class Tape {
 	/** 2: the part after the header is packed (zlib). */
 	public static inline final VERSION = 2;
 
+	/** 3: a room without a server, with its own tiles. */
+	public static inline final ROOM_VERSION = 3;
+
 	/** A whole message from the server. */
 	public static inline final MESSAGE = 0;
 
@@ -21,6 +24,9 @@ class Tape {
 
 	/** The own hero's attack ended. */
 	public static inline final ATTACK_END = 4;
+
+	/** Tiles that are in no file of the game: their name and the set. */
+	public static inline final TILES = 5;
 
 	public static inline final POINT_FLOOR = 1;
 
@@ -38,6 +44,9 @@ class Tape {
 	public var times:Array<Int> = [];
 
 	public var data:Array<Bytes> = [];
+
+	/** The tiles that came with it, as they were written. */
+	public var tiles:Array<String> = [];
 
 	public var placeTimes:Array<Int> = [];
 
@@ -68,7 +77,7 @@ class Tape {
 	 * Packs a finished recording to about a third: its messages repeat a lot. The header notes where the dungeon
 	 * shows and how long it is, so the list needs nothing else.
 	 */
-	public static function pack(path:String):Void {
+	public static function pack(path:String, ?hero:String):Void {
 		var tape = read(path);
 		var file = sys.io.File.getBytes(path);
 		var headerSize = file.getInt32(0);
@@ -76,7 +85,9 @@ class Tape {
 		if (header.packed == true)
 			return;
 		var body = haxe.zip.Compress.run(file.sub(4 + headerSize, file.length - 4 - headerSize), 6);
-		header.version = VERSION;
+		header.version = header.room == true ? ROOM_VERSION : VERSION;
+		if (hero != null && hero != "")
+			header.hero = hero;
 		header.packed = true;
 		header.shownAt = tape.shownAt;
 		header.length = tape.length;
@@ -115,6 +126,8 @@ class Tape {
 				tape.placeX.push(bytes.getFloat(at));
 				tape.placeY.push(bytes.getFloat(at + 4));
 				tape.placeHeading.push(bytes.getFloat(at + 8));
+			} else if (kind == TILES) {
+				tape.tiles.push(bytes.getString(at, size));
 			} else {
 				if (kind == POINT && tape.shownAt < 0 && size > 0 && bytes.get(at) == POINT_SHOWN)
 					tape.shownAt = time;
@@ -124,8 +137,30 @@ class Tape {
 			}
 			at = at + size;
 		}
+		if (tape.header.room == true)
+			tape.allKinds();
 		tape.orderPoints();
 		return tape;
+	}
+
+	/** A room's enemies can be chosen anew inside it: all of them are named at its start, so their pictures load with it. */
+	function allKinds():Void {
+		var area = -1;
+		var found:Array<Int> = [];
+		for (i in 0...kinds.length) {
+			if (kinds[i] != MESSAGE)
+				continue;
+			var type = Wire.createdClass(data[i]);
+			if (type == Wire.CLASS_AREA && area < 0)
+				area = i;
+			else if (type == Wire.CLASS_MONSTER && data[i].length >= 20) {
+				var kind = data[i].getInt32(16);
+				if (found.indexOf(kind) < 0)
+					found.push(kind);
+			}
+		}
+		if (area >= 0)
+			data[area] = Wire.withKinds(data[area], found);
 	}
 
 	/**

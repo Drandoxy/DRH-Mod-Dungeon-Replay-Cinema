@@ -9,8 +9,9 @@ Watch your dungeons again. Every run is recorded in a small file (no video) and 
 - Following a player shows only the time they were in the dungeon.
 - The tutorial's two films are left out of its replay.
 - Works with Party DPS Meter, which shows the damage at the moment you watch.
+- Your fights in the Training Floor mod's room are recorded too, in a tab of their own. **Record training** in MODS turns that off.
 
-A replay only plays in the game version it was recorded in. The newest 50 replays are kept; **Replays to keep** in MODS changes that, up to all of them.
+A replay only plays in the game version it was recorded in. The newest 50 replays of dungeons and of training are kept; **Replays to keep** in MODS changes that, up to all of them.
 <!-- /drh:show -->
 
 ## Preview

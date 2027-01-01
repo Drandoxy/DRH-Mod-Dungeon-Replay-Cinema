@@ -6,6 +6,9 @@ import sys.FileSystem;
 class Library {
 	public static inline final ENDING = ".drhreplay";
 
+	/** Before the ending, for one of a training room. */
+	public static inline final TRAINING = "_training";
+
 	/** How many are kept; 0 for all of them. */
 	public var kept = 50;
 
@@ -29,10 +32,12 @@ class Library {
 		return found;
 	}
 
-	/** Every replay that shows something, newest first. */
-	public function list():Array<Entry> {
+	/** Every replay of a dungeon or of a training room that shows something, newest first. */
+	public function list(training:Bool):Array<Entry> {
 		var entries:Array<Entry> = [];
 		for (name in names()) {
+			if (isTraining(name) != training)
+				continue;
 			var entry = known.get(name);
 			if (entry == null) {
 				entry = read(name);
@@ -99,11 +104,16 @@ class Library {
 		known.remove(entry.file);
 	}
 
-	/** Makes room for a new one: the oldest go. */
-	public function trim():Void {
+	/** Whether a replay is one of a training room, by its file's name. */
+	public static function isTraining(name:String):Bool {
+		return StringTools.endsWith(name, TRAINING + ENDING);
+	}
+
+	/** Makes room for a new one: the oldest go. Dungeons and training rooms count apart. */
+	public function trim(training:Bool):Void {
 		if (kept <= 0)
 			return;
-		var all = names();
+		var all = [for (name in names()) if (isTraining(name) == training) name];
 		while (all.length >= kept) {
 			var name = all.pop();
 			try {

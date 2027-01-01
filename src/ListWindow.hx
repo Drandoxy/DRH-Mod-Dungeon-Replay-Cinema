@@ -23,6 +23,9 @@ class ListWindow {
 	/** The line above the list, for what is selected. */
 	static inline final HEAD = 50.0;
 
+	/** The line with the two tabs, once there is a replay of a training room. */
+	static inline final TABS = 52.0;
+
 	static inline final BOX = 30.0;
 
 	/** Rows seen at once; more of them scroll. */
@@ -62,6 +65,15 @@ class ListWindow {
 
 	/** The list as it is shown. */
 	var entries:Array<Entry> = [];
+
+	/** Which tab is open: the training rooms', or the dungeons'. */
+	var training = false;
+
+	/** Chosen by a press, done on the next frame, as with the rest. */
+	var wanted = false;
+
+	/** The list without the tabs. */
+	var inner:Rectangle;
 
 	/** The rows made so far, by place: a row is made once it comes into view. */
 	var lines:Array<Sprite> = [];
@@ -126,6 +138,15 @@ class ListWindow {
 			sureAll = false;
 			headDirty = true;
 		}
+		if (wanted != training) {
+			training = wanted;
+			selected = [];
+			sure = null;
+			sureAll = false;
+			if (scroller != null)
+				scroller.scroll(0);
+			dirty = true;
+		}
 		if (dirty) {
 			dirty = false;
 			fill();
@@ -168,7 +189,17 @@ class ListWindow {
 		clear();
 		body = new Sprite();
 		art.addChild(body);
-		entries = library.list();
+		var rooms = library.list(true);
+		if (rooms.length == 0) {
+			training = false;
+			wanted = false;
+		}
+		entries = training ? rooms : library.list(false);
+		inner = rooms.length == 0 ? area : new Rectangle(area.x, area.y + TABS, area.width, area.height - TABS);
+		if (rooms.length > 0) {
+			tab("Dungeons", 0, false);
+			tab("Training", 1, true);
+		}
 		// Only what is still there stays selected
 		var there:Array<String> = [];
 		for (entry in entries)
@@ -177,17 +208,24 @@ class ListWindow {
 		selected = there;
 		if (entries.length == 0) {
 			var none = [new Segment("Play a dungeon first. It is recorded by itself and shows up here.", 0xFFFFFF, [Look.outline()])];
-			Look.richText(body, none, area, 28);
+			Look.richText(body, none, inner, 28);
 			return;
 		}
 		fillHead();
-		var below = new Rectangle(area.x, area.y + HEAD, area.width, area.height - HEAD);
+		var below = new Rectangle(inner.x, inner.y + HEAD, inner.width, inner.height - HEAD);
 		scroller = new Scroller(body, below, ROW + GAP);
 		scroller.done(body, entries.length * (ROW + GAP));
 		scroller.moved = makeRows;
 		if (was > 0)
 			scroller.scroll(was);
 		makeRows();
+	}
+
+	/** One of the two tabs: the open one is green. */
+	function tab(name:String, place:Int, rooms:Bool):Void {
+		var wide = 200.0;
+		var rect = new Rectangle(area.x + area.width / 2 + (place == 0 ? -wide - 6 : 6), area.y, wide, 42);
+		buttons.push(Look.button(facade, body, name, rect, function() wanted = rooms, 22, null, training == rooms ? Look.GREEN_BUTTON : Look.GREY_BUTTON));
 	}
 
 	/** Makes the rows in view that are not there yet: with hundreds of replays the window opens as fast. */
@@ -216,8 +254,8 @@ class ListWindow {
 		if (body == null)
 			return;
 		head = new Sprite();
-		head.x = area.x;
-		head.y = area.y;
+		head.x = inner.x;
+		head.y = inner.y;
 		body.addChild(head);
 		var width = WIDTH - Scroller.BAR - 6;
 		var height = 38.0;
@@ -382,6 +420,8 @@ class ListWindow {
 		sure = null;
 		sureAll = false;
 		selected = [];
+		training = false;
+		wanted = false;
 		entries = [];
 		dirty = false;
 	}

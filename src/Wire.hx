@@ -19,6 +19,8 @@ class Wire {
 
 	public static inline final INTEREST = 148;
 
+	public static inline final CLASS_MONSTER = 27;
+
 	public static inline final CLASS_HERO = 28;
 
 	public static inline final CLASS_PRESENCE = 31;
@@ -94,6 +96,25 @@ class Wire {
 	/** Where a text that starts at `at` ends; past the message when it does not fit in it. */
 	static function afterText(message:Bytes, at:Int):Int {
 		return at + 2 > message.length ? message.length + 1 : at + 2 + message.getUInt16(at);
+	}
+
+	/** An area that names these kinds of monsters, which the game loads before it shows the dungeon. */
+	public static function withKinds(message:Bytes, kinds:Array<Int>):Bytes {
+		// Its tiles' names come first
+		var at = afterText(message, 16);
+		if (at + 2 > message.length)
+			return message;
+		var end = at + 2 + message.getUInt16(at);
+		if (end > message.length)
+			return message;
+		var size = kinds.length * 4;
+		var full = Bytes.alloc(at + 2 + size + message.length - end);
+		full.blit(0, message, 0, at);
+		full.setUInt16(at, size);
+		for (i in 0...kinds.length)
+			full.setInt32(at + 2 + i * 4, kinds[i]);
+		full.blit(at + 2 + size, message, end, message.length - end);
+		return full;
 	}
 
 	public static function isTiles(message:Bytes):Bool {

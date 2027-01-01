@@ -39,6 +39,9 @@ class Main extends Mod {
 	/** How many replays stay, as text; "all" for every one. */
 	var keep:mods.api.settings.Choice;
 
+	/** Whether a training room of another mod is recorded too. */
+	var recordTraining:mods.api.settings.Flag;
+
 	var controls:Controls;
 
 	var quietHud:QuietHud;
@@ -61,6 +64,8 @@ class Main extends Mod {
 		amounts.push({value: "all", label: "All"});
 		keep = ctx.settings.choice("keepReplays", "Replays to keep",
 			"With more than this, the oldest are deleted when a new dungeon starts. All: none are deleted.", amounts, "50");
+		recordTraining = ctx.settings.flag("recordTraining", "Record training",
+			"Records your visits to the Training Floor mod's room too. They have their own tab.", true);
 		ctx.menuButton(playSign, [MenuButton.TOWN]).onPress(openList);
 		ctx.core.onObjectReady(objectReady);
 		ctx.core.onObjectGone(objectGone);
@@ -165,9 +170,14 @@ class Main extends Mod {
 		if (name == "LoadingScreenState") {
 			var loading = Std.downcast(state, LoadingScreenState);
 			if (!player.playing && loading != null) {
+				var training = LocalRoom.made(facade);
+				if (training && !recordTraining.value) {
+					recorder.stop();
+					return;
+				}
 				var amount = Std.parseInt(Std.string(keep.value));
 				library.kept = amount == null ? 0 : amount;
-				library.trim();
+				library.trim(training);
 				recorder.start(loading);
 			}
 		} else if (name == "RunState") {
@@ -180,8 +190,11 @@ class Main extends Mod {
 				player.takeControls(own);
 		} else if (name == "ActorChoreographySubState") {
 			var attack = Std.downcast(state, ActorChoreographySubState);
-			if (!player.playing && recorder.recording && attack != null && owner(state) != null)
-				recorder.attackStarted(attack);
+			if (!player.playing && recorder.recording && attack != null) {
+				if (owner(state) != null)
+					recorder.attackStarted(attack);
+				recorder.acted(attack, @:privateAccess attack.mActorGameObject);
+			}
 		}
 	}
 

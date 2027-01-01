@@ -1,5 +1,6 @@
 package mods.dungeon_replay_cinema;
 
+import actor.ActorGameObject;
 import actor.stateMachine.subStateMachine.ActorChoreographySubState;
 import combat.attack.AttackTimeline;
 import distributedObjects.HeroGameObjectOwner;
@@ -51,6 +52,11 @@ class Recorder {
 	/** Received bytes that do not make a whole message yet. */
 	var partial:Bytes;
 
+	/** The dungeon when another mod made it without the server, else null. */
+	var room:LocalRoom;
+
+	var header:Dynamic;
+
 	public var recording(get, never):Bool;
 
 	function get_recording():Bool {
@@ -68,17 +74,23 @@ class Recorder {
 		stop();
 		var map:Int = loading.mapNodeID;
 		var node = map == 0 ? null : facade.gameMaster.getMapNode(loading.mapNodeID);
-		var header:Dynamic = {};
+		header = {};
 		header.version = Tape.VERSION;
 		header.protocol = Std.string(facade.mDistributedObjectManager.socket.getDcHash());
 		header.map = map;
 		header.mapName = node == null ? "Dungeon" : node.Name;
 		header.nodeType = loading.nodeType == null ? "" : loading.nodeType;
+		room = LocalRoom.made(facade) ? new LocalRoom(facade, write) : null;
+		if (room != null) {
+			header.version = Tape.ROOM_VERSION;
+			header.room = true;
+			header.mapName = "Training Floor";
+		}
 		var avatar = facade.dbAccountInfo.activeAvatarInfo;
 		header.avatar = Std.string(avatar.id);
 		header.hero = avatar.gmHero == null ? "" : avatar.gmHero.Name;
 		var text = Bytes.ofString(haxe.Json.stringify(header));
-		var name = DateTools.format(Date.now(), "%Y-%m-%d_%H-%M-%S") + Library.ENDING;
+		var name = DateTools.format(Date.now(), "%Y-%m-%d_%H-%M-%S") + (room == null ? "" : Library.TRAINING) + Library.ENDING;
 		path = folder + "/" + name;
 		var file = File.write(path, true);
 		file.writeInt32(text.length);
@@ -96,8 +108,17 @@ class Recorder {
 		var file = output;
 		output = null;
 		file.close();
+		var made = room;
+		room = null;
+		if (made != null)
+			made.free();
+		if (made != null && !made.filled) {
+			// Left before there was anything to see
+			sys.FileSystem.deleteFile(path);
+			return;
+		}
 		try {
-			Tape.pack(path);
+			Tape.pack(path, made == null ? null : made.heroName);
 		} catch (e:Dynamic) {
 			log("could not pack the recording, it stays as it is: " + Std.string(e));
 		}
@@ -128,6 +149,14 @@ class Recorder {
 		if (now >= flushAt) {
 			flushAt = now + FLUSH_EVERY;
 			output.flush();
+		}
+		if (room != null) {
+			room.frame();
+			if (room.over) {
+				stop();
+				return;
+			}
+			hero = room.hero;
 		}
 		if (hero == null || hero.isDestroyed || !hero.hasPosition || now < placeAt)
 			return;
@@ -168,9 +197,17 @@ class Recorder {
 		data.writeByte(loops ? 1 : 0);
 		data.writeFloat(timeline.playSpeed);
 		data.writeFloat(timeline.projectileMultiplier);
+		if (room != null)
+			room.attacked(slot, timeline.weapon.isConsumable(), type);
 		// Its hits: the server's messages show them
 		data.writeUInt16(0);
 		write(Tape.ATTACK, data.getBytes());
+	}
+
+	/** Another actor than the own hero does something: only a room without a server has nobody else to tell of it. */
+	public function acted(state:ActorChoreographySubState, actor:ActorGameObject):Void {
+		if (output != null && room != null)
+			room.acted(state, actor);
 	}
 
 	public function attackEnded():Void {
@@ -230,6 +267,9 @@ class Recorder {
 	}
 
 	function message(data:Bytes):Void {
+		// The town's connection goes on meanwhile: nothing of it is in the room
+		if (room != null)
+			return;
 		// The results screen and the way back to town are not part of a replay
 		if (Wire.isExit(data) || Wire.createdClass(data) == Wire.CLASS_SUMMARY) {
 			stop();
