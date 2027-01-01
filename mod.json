@@ -2,10 +2,10 @@
   "id": "dungeon_replay_cinema",
   "name": "Dungeon Replay Cinema",
   "description": "Watch your dungeons again: every run is recorded in a small file and played back in the game, with a video player.",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "author": "Drandox",
   "api": "1.8.0",
-  "drh": "21",
+  "drh": "21-22",
   "entry": "Main",
   "uses": [
     "extends"
